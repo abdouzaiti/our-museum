@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { requestGyroscopePermission } from '../controls/GyroscopeControls';
 import { useGameStore } from '../stores/gameStore';
 import { soundEffects } from '../utils/soundEffects';
 
 export function LoadingScreen() {
   const experienceState = useGameStore((s) => s.experienceState);
   const startExperience = useGameStore((s) => s.startExperience);
+  const touchControlsEnabled = useGameStore((s) => s.touchControlsEnabled);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -16,6 +18,9 @@ export function LoadingScreen() {
 
   const handleEnter = () => {
     soundEffects.playUiChime();
+    if (touchControlsEnabled) {
+      void requestGyroscopePermission();
+    }
     startExperience();
   };
 
@@ -43,7 +48,9 @@ export function LoadingScreen() {
         </button>
 
         <p className="mt-8 text-xs text-[#9C8F82]">
-          WASD to walk · Drag to look · Shift to run · E to interact
+          {touchControlsEnabled
+            ? 'Joystick to walk · Turn phone or drag to look · Tap Open to interact'
+            : 'WASD to walk · Drag to look · Shift to run · E to interact'}
         </p>
       </div>
     </div>

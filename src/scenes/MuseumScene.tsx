@@ -1,8 +1,13 @@
 import { PALETTE } from '../app/GameState';
+import { VintageFrames } from '../components/PhotoFrame';
+import { MUSEUM_FRAME_LAYOUT } from '../data/frameLayout';
 
 export function MuseumScene() {
   return (
     <group name="museum-scene">
+      {/* Empty vintage design cadres mounted on all 4 perimeter walls & 4 central partition faces */}
+      <VintageFrames placements={MUSEUM_FRAME_LAYOUT} />
+
       {/* Subtle walnut gallery seating benches flanking the central foyer for spatial scale */}
       {[-4.2, 4.2].map((xPos) => (
         <group key={xPos} position={[xPos, 0, -5.2]}>

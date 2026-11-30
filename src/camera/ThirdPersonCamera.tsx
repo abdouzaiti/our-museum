@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { canPlayerMoveInState } from '../app/GameState';
+import { gyroCameraInput } from '../controls/GyroscopeControls';
 import { useGameStore } from '../stores/gameStore';
 
 export const playerWorldPos = new THREE.Vector3(0, 0.05, 6.2);
@@ -17,7 +18,7 @@ const _raycaster = new THREE.Raycaster();
 
 export function ThirdPersonCamera() {
   const { camera, gl, scene } = useThree();
-  const isDraggingRef = useRef(false);
+  const dragPointerIdRef = useRef<number | null>(null);
   const lastPointerRef = useRef({ x: 0, y: 0 });
   const currentCamPosRef = useRef(new THREE.Vector3(0, 2.2, 9.2));
 
@@ -25,17 +26,19 @@ export function ThirdPersonCamera() {
     const dom = gl.domElement;
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 && e.button !== 2) return;
-      isDraggingRef.current = true;
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+      if (dragPointerIdRef.current !== null) return;
+      dragPointerIdRef.current = e.pointerId;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!isDraggingRef.current) return;
+      if (dragPointerIdRef.current !== e.pointerId) return;
       const state = useGameStore.getState().experienceState;
       if (!canPlayerMoveInState(state)) return;
 
-      const sens = useGameStore.getState().cameraSensitivity * 0.0045;
+      const touchBoost = e.pointerType === 'touch' ? 1.25 : 1.0;
+      const sens = useGameStore.getState().cameraSensitivity * 0.0045 * touchBoost;
       const dx = e.clientX - lastPointerRef.current.x;
       const dy = e.clientY - lastPointerRef.current.y;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
@@ -48,24 +51,48 @@ export function ThirdPersonCamera() {
       );
     };
 
-    const onPointerUp = () => {
-      isDraggingRef.current = false;
+    const onPointerUp = (e: PointerEvent) => {
+      if (dragPointerIdRef.current === e.pointerId) {
+        dragPointerIdRef.current = null;
+      }
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
 
     return () => {
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     };
   }, [gl]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     const orbitDist = 3.1;
+
+    // Smoothly consume pending gyroscope rotation deltas
+    if (
+      Math.abs(gyroCameraInput.pendingDeltaYaw) > 0.00001 ||
+      Math.abs(gyroCameraInput.pendingDeltaPitch) > 0.00001
+    ) {
+      const gyroBlend = 1 - Math.exp(-18 * dt);
+      const stepYaw = gyroCameraInput.pendingDeltaYaw * gyroBlend;
+      const stepPitch = gyroCameraInput.pendingDeltaPitch * gyroBlend;
+
+      cameraOrbitState.yaw += stepYaw;
+      cameraOrbitState.pitch = THREE.MathUtils.clamp(
+        cameraOrbitState.pitch + stepPitch,
+        -0.18,
+        0.72,
+      );
+
+      gyroCameraInput.pendingDeltaYaw -= stepYaw;
+      gyroCameraInput.pendingDeltaPitch -= stepPitch;
+    }
 
     _targetFocus.set(
       playerWorldPos.x,

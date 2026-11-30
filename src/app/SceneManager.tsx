@@ -4,6 +4,7 @@ import { Canvas } from '@react-three/fiber';
 import { Physics } from '@react-three/rapier';
 import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
 import { CharacterController } from '../characters/CharacterController';
+import { GyroscopeControls } from '../controls/GyroscopeControls';
 import { KeyboardControls } from '../controls/KeyboardControls';
 import { HallwayScene } from '../scenes/HallwayScene';
 import { MuseumScene } from '../scenes/MuseumScene';
@@ -17,6 +18,7 @@ export function SceneManager() {
   return (
     <div className="relative w-full h-full">
       <KeyboardControls />
+      <GyroscopeControls />
       <Canvas
         shadows={!isSoftwareGl}
         dpr={isSoftwareGl ? 1 : [1, 2]}

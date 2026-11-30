@@ -16,12 +16,21 @@ interface GameStoreState {
   audioUnlocked: boolean;
   hasEnteredMuseum: boolean;
   resetCounter: number;
+  gyroEnabled: boolean;
+  gyroSupported: boolean;
+  gyroPermissionDenied: boolean;
+  touchControlsEnabled: boolean;
 
   setExperienceState: (next: ExperienceState) => void;
   setDoorState: (door: DoorState) => void;
   setCurrentZone: (zone: 'hallway' | 'museum') => void;
   setActiveTarget: (target: InteractionTarget | null) => void;
   setCameraSensitivity: (value: number) => void;
+  setGyroEnabled: (enabled: boolean) => void;
+  setGyroSupported: (supported: boolean) => void;
+  setGyroPermissionDenied: (denied: boolean) => void;
+  setTouchControlsEnabled: (enabled: boolean) => void;
+  toggleTouchControls: () => void;
   toggleMute: () => void;
   unlockAudio: () => void;
   togglePause: () => void;
@@ -32,6 +41,15 @@ interface GameStoreState {
   markEnteredMuseum: () => void;
   resetToHallway: () => void;
 }
+
+const isCoarsePointer =
+  typeof window !== 'undefined' &&
+  (window.matchMedia?.('(pointer: coarse)').matches ||
+    'ontouchstart' in window ||
+    navigator.maxTouchPoints > 0);
+
+const hasGyroApi =
+  typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
 
 export const useGameStore = create<GameStoreState>((set, get) => ({
   experienceState: 'loading',
@@ -44,12 +62,24 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   audioUnlocked: false,
   hasEnteredMuseum: false,
   resetCounter: 0,
+  gyroEnabled: false,
+  gyroSupported: hasGyroApi,
+  gyroPermissionDenied: false,
+  touchControlsEnabled: isCoarsePointer,
 
   setExperienceState: (next) => set({ experienceState: next }),
   setDoorState: (doorState) => set({ doorState }),
   setCurrentZone: (currentZone) => set({ currentZone }),
   setActiveTarget: (activeTarget) => set({ activeTarget }),
   setCameraSensitivity: (cameraSensitivity) => set({ cameraSensitivity }),
+  setGyroEnabled: (gyroEnabled) => set({ gyroEnabled }),
+  setGyroSupported: (gyroSupported) => set({ gyroSupported }),
+  setGyroPermissionDenied: (gyroPermissionDenied) =>
+    set({ gyroPermissionDenied }),
+  setTouchControlsEnabled: (touchControlsEnabled) =>
+    set({ touchControlsEnabled }),
+  toggleTouchControls: () =>
+    set((s) => ({ touchControlsEnabled: !s.touchControlsEnabled })),
   toggleMute: () => set((s) => ({ isMuted: !s.isMuted })),
   unlockAudio: () => set({ audioUnlocked: true }),
 

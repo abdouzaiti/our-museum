@@ -3,9 +3,10 @@ import { useGameStore } from '../stores/gameStore';
 export function InteractionPrompt() {
   const activeTarget = useGameStore((s) => s.activeTarget);
   const experienceState = useGameStore((s) => s.experienceState);
+  const touchControlsEnabled = useGameStore((s) => s.touchControlsEnabled);
   const triggerDoorOpen = useGameStore((s) => s.triggerDoorOpen);
 
-  if (!activeTarget) return null;
+  if (!activeTarget || touchControlsEnabled) return null;
   if (
     experienceState !== 'hallway' &&
     experienceState !== 'exploring' &&
