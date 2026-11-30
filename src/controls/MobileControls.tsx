@@ -14,6 +14,8 @@ export function MobileControls() {
   const triggerDoorOpen = useGameStore((s) => s.triggerDoorOpen);
   const gyroEnabled = useGameStore((s) => s.gyroEnabled);
   const setGyroEnabled = useGameStore((s) => s.setGyroEnabled);
+  const handLeadingEnabled = useGameStore((s) => s.handLeadingEnabled);
+  const toggleHandLeading = useGameStore((s) => s.toggleHandLeading);
 
   const padRef = useRef<HTMLDivElement>(null);
   const activePointerId = useRef<number | null>(null);
@@ -132,8 +134,8 @@ export function MobileControls() {
         </span>
       </div>
 
-      {/* Right Action Cluster: Gyroscope Toggle & Context Interact Button */}
-      <div className="fixed bottom-16 right-5 sm:right-8 pointer-events-auto flex flex-col items-end gap-3">
+      {/* Right Action Cluster: Interact, Hand Lead & Gyroscope Toggles */}
+      <div className="fixed bottom-16 right-5 sm:right-8 pointer-events-auto flex flex-col items-end gap-2.5">
         {activeTarget && (
           <button
             type="button"
@@ -146,6 +148,22 @@ export function MobileControls() {
             </span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={toggleHandLeading}
+          aria-pressed={handLeadingEnabled}
+          className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-medium border shadow-lg transition-colors cursor-pointer ${
+            handLeadingEnabled
+              ? 'bg-[#2E231C] border-[#FFE2B5] text-[#FFE2B5]'
+              : 'bg-[#1B1511]/85 border-[#493326] text-[#D8CFC5]'
+          }`}
+        >
+          <Hand className="w-4 h-4" />
+          <span className="whitespace-nowrap">
+            {handLeadingEnabled ? 'Hand Lead On' : 'Hand Lead'}
+          </span>
+        </button>
 
         <button
           type="button"

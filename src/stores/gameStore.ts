@@ -5,6 +5,8 @@ import type {
   InteractionTarget,
 } from '../app/GameState';
 
+export type HandLeadingStatus = 'off' | 'initializing' | 'active' | 'error';
+
 interface GameStoreState {
   experienceState: ExperienceState;
   stateBeforePause: ExperienceState;
@@ -20,6 +22,10 @@ interface GameStoreState {
   gyroSupported: boolean;
   gyroPermissionDenied: boolean;
   touchControlsEnabled: boolean;
+  handLeadingEnabled: boolean;
+  handLeadingStatus: HandLeadingStatus;
+  handLeadingError: string | null;
+  handGestureLabel: string;
 
   setExperienceState: (next: ExperienceState) => void;
   setDoorState: (door: DoorState) => void;
@@ -31,6 +37,13 @@ interface GameStoreState {
   setGyroPermissionDenied: (denied: boolean) => void;
   setTouchControlsEnabled: (enabled: boolean) => void;
   toggleTouchControls: () => void;
+  setHandLeadingEnabled: (enabled: boolean) => void;
+  toggleHandLeading: () => void;
+  setHandLeadingState: (
+    status: HandLeadingStatus,
+    error?: string | null,
+  ) => void;
+  setHandGestureLabel: (label: string) => void;
   toggleMute: () => void;
   unlockAudio: () => void;
   togglePause: () => void;
@@ -66,6 +79,10 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   gyroSupported: hasGyroApi,
   gyroPermissionDenied: false,
   touchControlsEnabled: isCoarsePointer,
+  handLeadingEnabled: false,
+  handLeadingStatus: 'off',
+  handLeadingError: null,
+  handGestureLabel: 'Show Hand',
 
   setExperienceState: (next) => set({ experienceState: next }),
   setDoorState: (doorState) => set({ doorState }),
@@ -80,6 +97,26 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
     set({ touchControlsEnabled }),
   toggleTouchControls: () =>
     set((s) => ({ touchControlsEnabled: !s.touchControlsEnabled })),
+  setHandLeadingEnabled: (handLeadingEnabled) =>
+    set({
+      handLeadingEnabled,
+      handLeadingStatus: handLeadingEnabled ? 'initializing' : 'off',
+      handLeadingError: null,
+      handGestureLabel: 'Show Hand',
+    }),
+  toggleHandLeading: () =>
+    set((s) => {
+      const next = !s.handLeadingEnabled;
+      return {
+        handLeadingEnabled: next,
+        handLeadingStatus: next ? 'initializing' : 'off',
+        handLeadingError: null,
+        handGestureLabel: 'Show Hand',
+      };
+    }),
+  setHandLeadingState: (handLeadingStatus, handLeadingError = null) =>
+    set({ handLeadingStatus, handLeadingError }),
+  setHandGestureLabel: (handGestureLabel) => set({ handGestureLabel }),
   toggleMute: () => set((s) => ({ isMuted: !s.isMuted })),
   unlockAudio: () => set({ audioUnlocked: true }),
 

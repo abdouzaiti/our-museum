@@ -92,6 +92,9 @@ export function CharacterController() {
     ) {
       inputX = playerInputState.joystickX;
       inputZ = -playerInputState.joystickY;
+    } else if (playerInputState.handActive) {
+      inputX = playerInputState.handX;
+      inputZ = -playerInputState.handY;
     }
 
     const currentVel = body.linvel();

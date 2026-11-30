@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronUp,
   Compass,
+  Hand,
   Pause,
   Volume2,
   VolumeX,
@@ -12,6 +13,7 @@ import { InteractionPrompt } from './components/InteractionPrompt';
 import { LoadingScreen } from './components/LoadingScreen';
 import { PauseMenu } from './components/PauseMenu';
 import { requestGyroscopePermission } from './controls/GyroscopeControls';
+import { HandLeadingControls } from './controls/HandLeadingControls';
 import { MobileControls } from './controls/MobileControls';
 import { useGameStore } from './stores/gameStore';
 
@@ -24,6 +26,8 @@ export default function App() {
   const togglePause = useGameStore((s) => s.togglePause);
   const gyroEnabled = useGameStore((s) => s.gyroEnabled);
   const setGyroEnabled = useGameStore((s) => s.setGyroEnabled);
+  const handLeadingEnabled = useGameStore((s) => s.handLeadingEnabled);
+  const toggleHandLeading = useGameStore((s) => s.toggleHandLeading);
   const touchControlsEnabled = useGameStore((s) => s.touchControlsEnabled);
   const [hudExpanded, setHudExpanded] = useState(true);
 
@@ -118,6 +122,14 @@ export default function App() {
                   </span>
                   <button
                     type="button"
+                    onClick={toggleHandLeading}
+                    className="inline-flex items-center gap-1.5 text-[#F7F6F2] hover:text-[#FFE2B5] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Hand className="w-3.5 h-3.5 text-[#C9A45C]" />
+                    <span>{handLeadingEnabled ? 'Hand On' : 'Hand Lead'}</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleToggleGyro}
                     className="inline-flex items-center gap-1.5 text-[#F7F6F2] hover:text-[#FFE2B5] transition-colors cursor-pointer whitespace-nowrap"
                   >
@@ -153,6 +165,7 @@ export default function App() {
         </>
       )}
 
+      <HandLeadingControls />
       <MobileControls />
       <InteractionPrompt />
       <PauseMenu />

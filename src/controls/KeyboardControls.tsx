@@ -9,6 +9,9 @@ export interface InputState {
   run: boolean;
   joystickX: number;
   joystickY: number;
+  handActive: boolean;
+  handX: number;
+  handY: number;
 }
 
 export const playerInputState: InputState = {
@@ -19,6 +22,9 @@ export const playerInputState: InputState = {
   run: false,
   joystickX: 0,
   joystickY: 0,
+  handActive: false,
+  handX: 0,
+  handY: 0,
 };
 
 export function KeyboardControls() {

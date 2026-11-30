@@ -1,6 +1,6 @@
 {
   "name": "Love Museum",
   "description": "An intimate, fully interactive 3D virtual museum built to explore cherished photographs, memories, and personal letters.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -1,6 +1,7 @@
 import {
   Compass,
   Gamepad2,
+  Hand,
   Play,
   RotateCcw,
   Volume2,
@@ -21,6 +22,8 @@ export function PauseMenu() {
   const gyroPermissionDenied = useGameStore((s) => s.gyroPermissionDenied);
   const touchControlsEnabled = useGameStore((s) => s.touchControlsEnabled);
   const toggleTouchControls = useGameStore((s) => s.toggleTouchControls);
+  const handLeadingEnabled = useGameStore((s) => s.handLeadingEnabled);
+  const toggleHandLeading = useGameStore((s) => s.toggleHandLeading);
   const resetToHallway = useGameStore((s) => s.resetToHallway);
 
   if (experienceState !== 'paused') return null;
@@ -81,6 +84,23 @@ export function PauseMenu() {
             >
               <Compass className="w-3.5 h-3.5 text-[#C9A45C]" />
               <span>{gyroEnabled ? 'On' : 'Off'}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between py-2 border-t border-[#493326]/50">
+            <div>
+              <span className="text-sm text-[#D8CFC5]">Hand Leading</span>
+              <p className="text-[11px] text-[#9C8F82] mt-0.5">
+                Open hand to walk, tilt to steer, close fist to stop
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={toggleHandLeading}
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium bg-[#2B211B] border border-[#493326] hover:border-[#C9A45C] transition-colors cursor-pointer"
+            >
+              <Hand className="w-3.5 h-3.5 text-[#C9A45C]" />
+              <span>{handLeadingEnabled ? 'On' : 'Off'}</span>
             </button>
           </div>
 
