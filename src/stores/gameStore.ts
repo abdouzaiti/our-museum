@@ -1,0 +1,131 @@
+import { create } from 'zustand';
+import type {
+  DoorState,
+  ExperienceState,
+  InteractionTarget,
+} from '../app/GameState';
+
+interface GameStoreState {
+  experienceState: ExperienceState;
+  stateBeforePause: ExperienceState;
+  doorState: DoorState;
+  currentZone: 'hallway' | 'museum';
+  activeTarget: InteractionTarget | null;
+  cameraSensitivity: number;
+  isMuted: boolean;
+  audioUnlocked: boolean;
+  hasEnteredMuseum: boolean;
+  resetCounter: number;
+
+  setExperienceState: (next: ExperienceState) => void;
+  setDoorState: (door: DoorState) => void;
+  setCurrentZone: (zone: 'hallway' | 'museum') => void;
+  setActiveTarget: (target: InteractionTarget | null) => void;
+  setCameraSensitivity: (value: number) => void;
+  toggleMute: () => void;
+  unlockAudio: () => void;
+  togglePause: () => void;
+  resumeFromPause: () => void;
+  startExperience: () => void;
+  triggerDoorOpen: () => void;
+  completeDoorOpen: () => void;
+  markEnteredMuseum: () => void;
+  resetToHallway: () => void;
+}
+
+export const useGameStore = create<GameStoreState>((set, get) => ({
+  experienceState: 'loading',
+  stateBeforePause: 'hallway',
+  doorState: 'closed',
+  currentZone: 'hallway',
+  activeTarget: null,
+  cameraSensitivity: 1.0,
+  isMuted: false,
+  audioUnlocked: false,
+  hasEnteredMuseum: false,
+  resetCounter: 0,
+
+  setExperienceState: (next) => set({ experienceState: next }),
+  setDoorState: (doorState) => set({ doorState }),
+  setCurrentZone: (currentZone) => set({ currentZone }),
+  setActiveTarget: (activeTarget) => set({ activeTarget }),
+  setCameraSensitivity: (cameraSensitivity) => set({ cameraSensitivity }),
+  toggleMute: () => set((s) => ({ isMuted: !s.isMuted })),
+  unlockAudio: () => set({ audioUnlocked: true }),
+
+  startExperience: () => {
+    const current = get().experienceState;
+    if (current === 'loading') {
+      set({ experienceState: 'hallway', audioUnlocked: true });
+    }
+  },
+
+  triggerDoorOpen: () => {
+    const { doorState, experienceState } = get();
+    if (doorState !== 'closed' || experienceState === 'door-opening') return;
+    set({
+      doorState: 'opening',
+      experienceState: 'door-opening',
+      activeTarget: null,
+      audioUnlocked: true,
+    });
+  },
+
+  completeDoorOpen: () => {
+    const { doorState } = get();
+    if (doorState === 'open') return;
+    set({
+      doorState: 'open',
+      experienceState: 'museum-intro',
+    });
+  },
+
+  markEnteredMuseum: () => {
+    const { hasEnteredMuseum, experienceState } = get();
+    if (!hasEnteredMuseum) {
+      set({
+        hasEnteredMuseum: true,
+        currentZone: 'museum',
+        experienceState:
+          experienceState === 'museum-intro' ? 'exploring' : experienceState,
+      });
+    } else {
+      set({ currentZone: 'museum' });
+    }
+  },
+
+  togglePause: () => {
+    const { experienceState, stateBeforePause } = get();
+    if (experienceState === 'loading') return;
+    if (experienceState === 'paused') {
+      set({ experienceState: stateBeforePause });
+    } else if (
+      experienceState === 'hallway' ||
+      experienceState === 'museum-intro' ||
+      experienceState === 'exploring'
+    ) {
+      set({
+        stateBeforePause: experienceState,
+        experienceState: 'paused',
+      });
+    }
+  },
+
+  resumeFromPause: () => {
+    const { experienceState, stateBeforePause } = get();
+    if (experienceState === 'paused') {
+      set({ experienceState: stateBeforePause });
+    }
+  },
+
+  resetToHallway: () =>
+    set((s) => ({
+      experienceState: 'hallway',
+      stateBeforePause: 'hallway',
+      doorState: 'closed',
+      currentZone: 'hallway',
+      activeTarget: null,
+      hasEnteredMuseum: false,
+      resetCounter: s.resetCounter + 1,
+    })),
+}));
