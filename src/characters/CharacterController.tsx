@@ -6,17 +6,14 @@ import {
   RapierRigidBody,
   RigidBody,
 } from '@react-three/rapier';
-import {
-  canPlayerMoveInState,
-  HALLWAY_DIMS,
-  PALETTE,
-} from '../app/GameState';
+import { canPlayerMoveInState, HALLWAY_DIMS } from '../app/GameState';
 import {
   cameraOrbitState,
   playerWorldPos,
 } from '../camera/ThirdPersonCamera';
 import { playerInputState } from '../controls/KeyboardControls';
 import { useGameStore } from '../stores/gameStore';
+import { GirlfriendCharacter } from './GirlfriendCharacter';
 
 const _moveDir = new THREE.Vector3();
 const _forwardVec = new THREE.Vector3();
@@ -26,7 +23,9 @@ const _doorPos = new THREE.Vector3(0, 0, 0);
 export function CharacterController() {
   const bodyRef = useRef<RapierRigidBody>(null);
   const visualGroupRef = useRef<THREE.Group>(null);
-  const facingYawRef = useRef(0);
+  const facingYawRef = useRef(Math.PI);
+  const speedRef = useRef(0);
+  const isRunningRef = useRef(false);
   const resetCounter = useGameStore((s) => s.resetCounter);
 
   // Reset player back to hallway spawn when requested
@@ -38,7 +37,9 @@ export function CharacterController() {
     playerWorldPos.set(sx, sy, sz);
     cameraOrbitState.yaw = 0;
     cameraOrbitState.pitch = 0.24;
-    facingYawRef.current = 0;
+    facingYawRef.current = Math.PI;
+    speedRef.current = 0;
+    isRunningRef.current = false;
   }, [resetCounter]);
 
   useFrame((_, delta) => {
@@ -121,6 +122,7 @@ export function CharacterController() {
       }
 
       const speed = playerInputState.run ? 4.8 : 2.8;
+      isRunningRef.current = playerInputState.run;
       body.setLinvel(
         {
           x: _moveDir.x * speed,
@@ -137,6 +139,7 @@ export function CharacterController() {
       while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
       facingYawRef.current += angleDiff * (1 - Math.exp(-12 * dt));
     } else {
+      isRunningRef.current = false;
       body.setLinvel(
         {
           x: THREE.MathUtils.damp(currentVel.x, 0, 14, dt),
@@ -146,6 +149,9 @@ export function CharacterController() {
         true,
       );
     }
+
+    const updatedVel = body.linvel();
+    speedRef.current = Math.hypot(updatedVel.x, updatedVel.z);
 
     if (visualGroupRef.current) {
       visualGroupRef.current.rotation.y = facingYawRef.current;
@@ -166,37 +172,12 @@ export function CharacterController() {
     >
       <CapsuleCollider args={[0.52, 0.34]} />
 
-      {/* Grounded multi-part visitor placeholder silhouette (upgraded to articulated Girlfriend rig in Milestone 2) */}
       <group ref={visualGroupRef} position={[0, -0.86, 0]}>
-        {/* Shoes / base contact */}
-        <mesh position={[-0.1, 0.06, 0]} castShadow>
-          <boxGeometry args={[0.1, 0.12, 0.2]} />
-          <meshStandardMaterial color={PALETTE.darkWood} roughness={0.65} />
-        </mesh>
-        <mesh position={[0.1, 0.06, 0]} castShadow>
-          <boxGeometry args={[0.1, 0.12, 0.2]} />
-          <meshStandardMaterial color={PALETTE.darkWood} roughness={0.65} />
-        </mesh>
-        {/* Flowing skirt/coat lower silhouette */}
-        <mesh position={[0, 0.56, 0]} castShadow>
-          <cylinderGeometry args={[0.14, 0.24, 0.9, 18]} />
-          <meshStandardMaterial color="#D8C8B8" roughness={0.8} />
-        </mesh>
-        {/* Fitted upper torso */}
-        <mesh position={[0, 1.15, 0]} castShadow>
-          <cylinderGeometry args={[0.16, 0.13, 0.38, 18]} />
-          <meshStandardMaterial color="#EFE7DC" roughness={0.75} />
-        </mesh>
-        {/* Head */}
-        <mesh position={[0, 1.5, 0]} castShadow>
-          <sphereGeometry args={[0.13, 18, 18]} />
-          <meshStandardMaterial color="#E6C3A8" roughness={0.62} />
-        </mesh>
-        {/* Hair */}
-        <mesh position={[0, 1.53, -0.02]} castShadow>
-          <sphereGeometry args={[0.142, 18, 18]} />
-          <meshStandardMaterial color="#3A261B" roughness={0.72} />
-        </mesh>
+        <GirlfriendCharacter
+          speedRef={speedRef}
+          isRunningRef={isRunningRef}
+          modelUrl="/models/her.glb"
+        />
       </group>
     </RigidBody>
   );

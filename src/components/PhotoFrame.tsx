@@ -1,179 +1,552 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { PALETTE } from '../app/GameState';
 import type { FramePlacement } from '../data/frameLayout';
+import { useGameStore } from '../stores/gameStore';
 import {
-  createDarkWalnutTextures,
-  disposePBRTextureSet,
-} from '../utils/proceduralTextures';
+  type BaroqueAssetKit,
+  createBaroqueAssetKit,
+  disposeBaroqueAssetKit,
+} from '../utils/baroqueFrameGeometry';
 
-interface PhotoFrameProps {
+interface SingleBaroqueFrameProps {
   placement: FramePlacement;
-  walnutMaterial: THREE.MeshStandardMaterial;
-  innerStepMaterial: THREE.MeshStandardMaterial;
-  brassMaterial: THREE.MeshStandardMaterial;
-  matBoardMaterial: THREE.MeshStandardMaterial;
-  emptyCanvasMaterial: THREE.MeshStandardMaterial;
+  kit: BaroqueAssetKit;
+  goldMat: THREE.MeshStandardMaterial;
+  brightGoldMat: THREE.MeshStandardMaterial;
+  antiqueBronzeMat: THREE.MeshStandardMaterial;
+  matBoardMat: THREE.MeshStandardMaterial;
+  emptyCanvasMat: THREE.MeshStandardMaterial;
 }
 
-function SingleVintageFrame({
+function CornerOrnament({
+  x,
+  y,
+  rotZ,
+  ornamentScale,
+  kit,
+  goldMat,
+  brightGoldMat,
+  antiqueBronzeMat,
+}: {
+  x: number;
+  y: number;
+  rotZ: number;
+  ornamentScale: number;
+  kit: BaroqueAssetKit;
+  goldMat: THREE.MeshStandardMaterial;
+  brightGoldMat: THREE.MeshStandardMaterial;
+  antiqueBronzeMat: THREE.MeshStandardMaterial;
+}) {
+  return (
+    <group position={[x, y, 0]} rotation={[0, 0, rotZ]} scale={ornamentScale}>
+      {/* Base antiqued bronze shadow relief backing */}
+      <mesh
+        position={[0, 0, 0.022]}
+        geometry={kit.cornerCartoucheGeo}
+        material={antiqueBronzeMat}
+        castShadow
+      />
+      {/* Raised gilded leaf cartouche */}
+      <mesh
+        position={[0.008, 0.008, 0.032]}
+        scale={[0.92, 0.92, 1]}
+        geometry={kit.cornerCartoucheGeo}
+        material={goldMat}
+        castShadow
+      />
+      {/* Twin baroque C-scroll tendrils */}
+      <mesh
+        geometry={kit.cornerScrollLeftGeo}
+        material={brightGoldMat}
+        castShadow
+      />
+      <mesh
+        geometry={kit.cornerScrollRightGeo}
+        material={brightGoldMat}
+        castShadow
+      />
+      {/* Embossed corner floral cluster */}
+      <mesh
+        position={[0.035, 0.035, 0.074]}
+        geometry={kit.rosetteGeo}
+        material={brightGoldMat}
+      />
+      <mesh
+        position={[0.012, 0.056, 0.068]}
+        scale={0.75}
+        geometry={kit.rosetteGeo}
+        material={goldMat}
+      />
+      <mesh
+        position={[0.056, 0.012, 0.068]}
+        scale={0.75}
+        geometry={kit.rosetteGeo}
+        material={goldMat}
+      />
+    </group>
+  );
+}
+
+function CenterCrestMedallion({
+  x,
+  y,
+  rotZ,
+  spanScale,
+  ornamentScale,
+  kit,
+  goldMat,
+  brightGoldMat,
+  antiqueBronzeMat,
+}: {
+  x: number;
+  y: number;
+  rotZ: number;
+  spanScale: number;
+  ornamentScale: number;
+  kit: BaroqueAssetKit;
+  goldMat: THREE.MeshStandardMaterial;
+  brightGoldMat: THREE.MeshStandardMaterial;
+  antiqueBronzeMat: THREE.MeshStandardMaterial;
+}) {
+  return (
+    <group
+      position={[x, y, 0]}
+      rotation={[0, 0, rotZ]}
+      scale={[1, ornamentScale, ornamentScale]}
+    >
+      {/* Dark bronze undercut shadow shell */}
+      <mesh
+        position={[0, 0.012, 0.024]}
+        geometry={kit.medallionShellGeo}
+        material={antiqueBronzeMat}
+        castShadow
+      />
+      {/* Burnished gilded rococo crest */}
+      <mesh
+        position={[0, 0.016, 0.036]}
+        scale={[0.9, 0.9, 1]}
+        geometry={kit.medallionShellGeo}
+        material={goldMat}
+        castShadow
+      />
+      {/* Sweeping S-scroll wings along edge */}
+      <mesh
+        scale={[spanScale, 1, 1]}
+        geometry={kit.medallionWingLeftGeo}
+        material={brightGoldMat}
+        castShadow
+      />
+      <mesh
+        scale={[spanScale, 1, 1]}
+        geometry={kit.medallionWingRightGeo}
+        material={brightGoldMat}
+        castShadow
+      />
+      {/* Center crest finial beads */}
+      <mesh
+        position={[0, 0.025, 0.078]}
+        scale={[1.15, 1.35, 1]}
+        geometry={kit.rosetteGeo}
+        material={brightGoldMat}
+      />
+      <mesh
+        position={[0, 0.065, 0.07]}
+        scale={0.85}
+        geometry={kit.rosetteGeo}
+        material={goldMat}
+      />
+    </group>
+  );
+}
+
+function VideoCanvas({
+  src,
+  canvasW,
+  canvasH,
+  videoRotation = 0,
+}: {
+  src: string;
+  canvasW: number;
+  canvasH: number;
+  videoRotation?: number;
+}) {
+  const isMuted = useGameStore((s) => s.isMuted);
+  const audioUnlocked = useGameStore((s) => s.audioUnlocked);
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const [videoTex, setVideoTex] = useState<THREE.VideoTexture | null>(null);
+
+  useEffect(() => {
+    const video = document.createElement('video');
+    video.src = src;
+    video.loop = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.muted = true; // Start muted for guaranteed browser autoplay
+
+    const tex = new THREE.VideoTexture(video);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+
+    const handleMetadata = () => {
+      const vw = video.videoWidth || 1080;
+      const vh = video.videoHeight || 1920;
+      const isQuarterTurn = Math.abs(Math.abs(videoRotation) - Math.PI / 2) < 0.1;
+
+      const visualAspect = isQuarterTurn ? vh / vw : vw / vh;
+      const frameAspect = canvasW / canvasH;
+
+      // Center-crop UV repeat/offset so video fills frame without stretching
+      if (visualAspect > frameAspect) {
+        const keep = frameAspect / visualAspect;
+        if (isQuarterTurn) {
+          tex.repeat.set(1, keep);
+          tex.offset.set(0, (1 - keep) / 2);
+        } else {
+          tex.repeat.set(keep, 1);
+          tex.offset.set((1 - keep) / 2, 0);
+        }
+      } else {
+        const keep = visualAspect / frameAspect;
+        if (isQuarterTurn) {
+          tex.repeat.set(keep, 1);
+          tex.offset.set((1 - keep) / 2, 0);
+        } else {
+          tex.repeat.set(1, keep);
+          tex.offset.set(0, (1 - keep) / 2);
+        }
+      }
+      tex.needsUpdate = true;
+    };
+
+    video.addEventListener('loadedmetadata', handleMetadata);
+    void video.play().catch(() => undefined);
+
+    setVideoEl(video);
+    setVideoTex(tex);
+
+    return () => {
+      video.removeEventListener('loadedmetadata', handleMetadata);
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+      tex.dispose();
+    };
+  }, [src, canvasW, canvasH, videoRotation]);
+
+  useEffect(() => {
+    if (!videoEl) return;
+    videoEl.muted = isMuted || !audioUnlocked;
+    if (videoEl.paused) {
+      void videoEl.play().catch(() => {
+        videoEl.muted = true;
+        void videoEl.play().catch(() => undefined);
+      });
+    }
+  }, [videoEl, isMuted, audioUnlocked]);
+
+  if (!videoTex) return null;
+
+  const isQuarterTurn = Math.abs(Math.abs(videoRotation) - Math.PI / 2) < 0.1;
+  const planeW = isQuarterTurn ? canvasH : canvasW;
+  const planeH = isQuarterTurn ? canvasW : canvasH;
+
+  return (
+    <mesh position={[0, 0, 0.023]} rotation={[0, 0, videoRotation]}>
+      <planeGeometry args={[planeW, planeH]} />
+      <meshStandardMaterial
+        map={videoTex}
+        emissiveMap={videoTex}
+        emissive="#ffffff"
+        emissiveIntensity={0.42}
+        roughness={0.42}
+        metalness={0.02}
+      />
+    </mesh>
+  );
+}
+
+function SingleBaroqueFrame({
   placement,
-  walnutMaterial,
-  innerStepMaterial,
-  brassMaterial,
-  matBoardMaterial,
-  emptyCanvasMaterial,
-}: PhotoFrameProps) {
+  kit,
+  goldMat,
+  brightGoldMat,
+  antiqueBronzeMat,
+  matBoardMat,
+  emptyCanvasMat,
+}: SingleBaroqueFrameProps) {
   const { width, height, position, rotation } = placement;
 
-  // Frame architectural proportions
-  const outerBorder = 0.085;
-  const depth = 0.065;
-  const stepWidth = 0.024;
-  const brassLip = 0.012;
-  const matPadding = 0.095;
+  const railWidth = 0.115;
+  const railDepth = 0.068;
+  const stepWidth = 0.032;
+  const filletWidth = 0.018;
+  const matPadding = 0.085;
+  const ornamentScale = 1.18;
 
-  const innerW = width - outerBorder * 2;
-  const innerH = height - outerBorder * 2;
+  const innerW = width - railWidth * 2;
+  const innerH = height - railWidth * 2;
 
-  const canvasW = Math.max(0.2, innerW - matPadding * 2);
-  const canvasH = Math.max(0.2, innerH - matPadding * 2);
+  const canvasW = Math.max(0.28, innerW - matPadding * 2);
+  const canvasH = Math.max(0.28, innerH - matPadding * 2);
+
+  const hWingScale = Math.max(0.95, (width * 0.42) / 0.34);
+  const vWingScale = Math.max(0.95, (height * 0.42) / 0.34);
 
   return (
     <group position={position} rotation={rotation}>
-      {/* ==================== 1. OUTER WALNUT MOLDING (4-PIECE BEVELED BORDER) ==================== */}
-      {/* Top bar */}
+      {/* ==================== 1. MAIN SCULPTED GILDED FRAME RAILS ==================== */}
+      {/* Top Rail */}
       <mesh
-        position={[0, height / 2 - outerBorder / 2, depth / 2]}
-        material={walnutMaterial}
+        position={[0, height / 2 - railWidth / 2, railDepth / 2]}
+        material={goldMat}
         castShadow
         receiveShadow
       >
-        <boxGeometry args={[width, outerBorder, depth]} />
+        <boxGeometry args={[width, railWidth, railDepth]} />
       </mesh>
-      {/* Bottom bar */}
+      {/* Bottom Rail */}
       <mesh
-        position={[0, -height / 2 + outerBorder / 2, depth / 2]}
-        material={walnutMaterial}
+        position={[0, -height / 2 + railWidth / 2, railDepth / 2]}
+        material={goldMat}
         castShadow
         receiveShadow
       >
-        <boxGeometry args={[width, outerBorder, depth]} />
+        <boxGeometry args={[width, railWidth, railDepth]} />
       </mesh>
-      {/* Left bar */}
+      {/* Left Rail */}
       <mesh
-        position={[-width / 2 + outerBorder / 2, 0, depth / 2]}
-        material={walnutMaterial}
+        position={[-width / 2 + railWidth / 2, 0, railDepth / 2]}
+        material={goldMat}
         castShadow
         receiveShadow
       >
-        <boxGeometry args={[outerBorder, innerH, depth]} />
+        <boxGeometry args={[railWidth, innerH, railDepth]} />
       </mesh>
-      {/* Right bar */}
+      {/* Right Rail */}
       <mesh
-        position={[width / 2 - outerBorder / 2, 0, depth / 2]}
-        material={walnutMaterial}
+        position={[width / 2 - railWidth / 2, 0, railDepth / 2]}
+        material={goldMat}
         castShadow
         receiveShadow
       >
-        <boxGeometry args={[outerBorder, innerH, depth]} />
+        <boxGeometry args={[railWidth, innerH, railDepth]} />
       </mesh>
 
-      {/* ==================== 2. CARVED INNER STEPPED WOOD MOLDING ==================== */}
+      {/* ==================== 2. RAISED OUTER & INNER GOLD BEADING ==================== */}
+      {/* Outer raised ridge */}
       <mesh
-        position={[0, innerH / 2 - stepWidth / 2, depth * 0.38]}
-        material={innerStepMaterial}
+        position={[0, height / 2 - 0.016, railDepth + 0.008]}
+        material={brightGoldMat}
       >
-        <boxGeometry args={[innerW, stepWidth, depth * 0.72]} />
+        <boxGeometry args={[width - 0.04, 0.022, 0.02]} />
       </mesh>
       <mesh
-        position={[0, -innerH / 2 + stepWidth / 2, depth * 0.38]}
-        material={innerStepMaterial}
+        position={[0, -height / 2 + 0.016, railDepth + 0.008]}
+        material={brightGoldMat}
       >
-        <boxGeometry args={[innerW, stepWidth, depth * 0.72]} />
+        <boxGeometry args={[width - 0.04, 0.022, 0.02]} />
       </mesh>
       <mesh
-        position={[-innerW / 2 + stepWidth / 2, 0, depth * 0.38]}
-        material={innerStepMaterial}
+        position={[-width / 2 + 0.016, 0, railDepth + 0.008]}
+        material={brightGoldMat}
       >
-        <boxGeometry args={[stepWidth, innerH - stepWidth * 2, depth * 0.72]} />
+        <boxGeometry args={[0.022, height - 0.04, 0.02]} />
       </mesh>
       <mesh
-        position={[innerW / 2 - stepWidth / 2, 0, depth * 0.38]}
-        material={innerStepMaterial}
+        position={[width / 2 - 0.016, 0, railDepth + 0.008]}
+        material={brightGoldMat}
       >
-        <boxGeometry args={[stepWidth, innerH - stepWidth * 2, depth * 0.72]} />
+        <boxGeometry args={[0.022, height - 0.04, 0.02]} />
       </mesh>
 
-      {/* ==================== 3. ANTIQUE BRASS INNER FILLET TRIM ==================== */}
+      {/* Antiqued bronze stepped shadow channel */}
       <mesh
-        position={[
-          0,
-          innerH / 2 - stepWidth - brassLip / 2,
-          depth * 0.28,
-        ]}
-        material={brassMaterial}
+        position={[0, innerH / 2 - stepWidth / 2, railDepth * 0.56]}
+        material={antiqueBronzeMat}
       >
-        <boxGeometry args={[innerW - stepWidth * 2, brassLip, 0.018]} />
+        <boxGeometry args={[innerW, stepWidth, railDepth * 0.65]} />
       </mesh>
       <mesh
-        position={[
-          0,
-          -innerH / 2 + stepWidth + brassLip / 2,
-          depth * 0.28,
-        ]}
-        material={brassMaterial}
+        position={[0, -innerH / 2 + stepWidth / 2, railDepth * 0.56]}
+        material={antiqueBronzeMat}
       >
-        <boxGeometry args={[innerW - stepWidth * 2, brassLip, 0.018]} />
+        <boxGeometry args={[innerW, stepWidth, railDepth * 0.65]} />
       </mesh>
       <mesh
-        position={[
-          -innerW / 2 + stepWidth + brassLip / 2,
-          0,
-          depth * 0.28,
-        ]}
-        material={brassMaterial}
+        position={[-innerW / 2 + stepWidth / 2, 0, railDepth * 0.56]}
+        material={antiqueBronzeMat}
       >
         <boxGeometry
-          args={[brassLip, innerH - (stepWidth + brassLip) * 2, 0.018]}
+          args={[stepWidth, innerH - stepWidth * 2, railDepth * 0.65]}
         />
       </mesh>
       <mesh
-        position={[
-          innerW / 2 - stepWidth - brassLip / 2,
-          0,
-          depth * 0.28,
-        ]}
-        material={brassMaterial}
+        position={[innerW / 2 - stepWidth / 2, 0, railDepth * 0.56]}
+        material={antiqueBronzeMat}
       >
         <boxGeometry
-          args={[brassLip, innerH - (stepWidth + brassLip) * 2, 0.018]}
+          args={[stepWidth, innerH - stepWidth * 2, railDepth * 0.65]}
         />
       </mesh>
 
-      {/* ==================== 4. ARCHIVAL MAT BOARD & EMPTY RECESSED CANVAS ==================== */}
-      {/* Archival cream passe-partout backing */}
-      <mesh position={[0, 0, 0.012]} material={matBoardMaterial} receiveShadow>
-        <boxGeometry args={[innerW - stepWidth * 2, innerH - stepWidth * 2, 0.01]} />
-      </mesh>
-
-      {/* Subtle inner mat cutout bevel around empty canvas */}
-      <mesh position={[0, 0, 0.016]} material={innerStepMaterial}>
-        <boxGeometry args={[canvasW + 0.014, canvasH + 0.014, 0.004]} />
-      </mesh>
-
-      {/* Empty recessed archival linen/paper surface */}
-      <mesh position={[0, 0, 0.019]} material={emptyCanvasMaterial} receiveShadow>
-        <boxGeometry args={[canvasW, canvasH, 0.005]} />
-      </mesh>
-
-      {/* ==================== 5. VINTAGE BRASS MUSEUM PLAQUE ==================== */}
+      {/* Crisp inner burnished gold fillet */}
       <mesh
-        position={[0, -height / 2 - 0.08, 0.008]}
-        material={brassMaterial}
+        position={[0, innerH / 2 - stepWidth - filletWidth / 2, 0.028]}
+        material={brightGoldMat}
       >
-        <boxGeometry args={[0.24, 0.055, 0.01]} />
+        <boxGeometry args={[innerW - stepWidth * 2, filletWidth, 0.024]} />
+      </mesh>
+      <mesh
+        position={[0, -innerH / 2 + stepWidth + filletWidth / 2, 0.028]}
+        material={brightGoldMat}
+      >
+        <boxGeometry args={[innerW - stepWidth * 2, filletWidth, 0.024]} />
+      </mesh>
+      <mesh
+        position={[-innerW / 2 + stepWidth + filletWidth / 2, 0, 0.028]}
+        material={brightGoldMat}
+      >
+        <boxGeometry
+          args={[filletWidth, innerH - (stepWidth + filletWidth) * 2, 0.024]}
+        />
+      </mesh>
+      <mesh
+        position={[innerW / 2 - stepWidth - filletWidth / 2, 0, 0.028]}
+        material={brightGoldMat}
+      >
+        <boxGeometry
+          args={[filletWidth, innerH - (stepWidth + filletWidth) * 2, 0.024]}
+        />
+      </mesh>
+
+      {/* ==================== 3. FOUR ORNATE BAROQUE CORNER CARTOUCHES ==================== */}
+      {/* Top-Right */}
+      <CornerOrnament
+        x={width / 2 - 0.035}
+        y={height / 2 - 0.035}
+        rotZ={0}
+        ornamentScale={ornamentScale}
+        kit={kit}
+        goldMat={goldMat}
+        brightGoldMat={brightGoldMat}
+        antiqueBronzeMat={antiqueBronzeMat}
+      />
+      {/* Top-Left */}
+      <CornerOrnament
+        x={-width / 2 + 0.035}
+        y={height / 2 - 0.035}
+        rotZ={Math.PI / 2}
+        ornamentScale={ornamentScale}
+        kit={kit}
+        goldMat={goldMat}
+        brightGoldMat={brightGoldMat}
+        antiqueBronzeMat={antiqueBronzeMat}
+      />
+      {/* Bottom-Left */}
+      <CornerOrnament
+        x={-width / 2 + 0.035}
+        y={-height / 2 + 0.035}
+        rotZ={Math.PI}
+        ornamentScale={ornamentScale}
+        kit={kit}
+        goldMat={goldMat}
+        brightGoldMat={brightGoldMat}
+        antiqueBronzeMat={antiqueBronzeMat}
+      />
+      {/* Bottom-Right */}
+      <CornerOrnament
+        x={width / 2 - 0.035}
+        y={-height / 2 + 0.035}
+        rotZ={-Math.PI / 2}
+        ornamentScale={ornamentScale}
+        kit={kit}
+        goldMat={goldMat}
+        brightGoldMat={brightGoldMat}
+        antiqueBronzeMat={antiqueBronzeMat}
+      />
+
+      {/* ==================== 4. FOUR ROCOCO CENTER CREST MEDALLIONS ==================== */}
+      {/* Top Crest */}
+      <CenterCrestMedallion
+        x={0}
+        y={height / 2 - 0.038}
+        rotZ={0}
+        spanScale={hWingScale}
+        ornamentScale={ornamentScale}
+        kit={kit}
+        goldMat={goldMat}
+        brightGoldMat={brightGoldMat}
+        antiqueBronzeMat={antiqueBronzeMat}
+      />
+      {/* Bottom Crest */}
+      <CenterCrestMedallion
+        x={0}
+        y={-height / 2 + 0.038}
+        rotZ={Math.PI}
+        spanScale={hWingScale}
+        ornamentScale={ornamentScale}
+        kit={kit}
+        goldMat={goldMat}
+        brightGoldMat={brightGoldMat}
+        antiqueBronzeMat={antiqueBronzeMat}
+      />
+      {/* Left Crest */}
+      <CenterCrestMedallion
+        x={-width / 2 + 0.038}
+        y={0}
+        rotZ={Math.PI / 2}
+        spanScale={vWingScale}
+        ornamentScale={ornamentScale}
+        kit={kit}
+        goldMat={goldMat}
+        brightGoldMat={brightGoldMat}
+        antiqueBronzeMat={antiqueBronzeMat}
+      />
+      {/* Right Crest */}
+      <CenterCrestMedallion
+        x={width / 2 - 0.038}
+        y={0}
+        rotZ={-Math.PI / 2}
+        spanScale={vWingScale}
+        ornamentScale={ornamentScale}
+        kit={kit}
+        goldMat={goldMat}
+        brightGoldMat={brightGoldMat}
+        antiqueBronzeMat={antiqueBronzeMat}
+      />
+
+      {/* ==================== 5. VIDEO OR EMPTY ARCHIVAL GALLERY INTERIOR ==================== */}
+      <mesh position={[0, 0, 0.011]} material={matBoardMat} receiveShadow>
+        <boxGeometry
+          args={[innerW - stepWidth * 2, innerH - stepWidth * 2, 0.01]}
+        />
+      </mesh>
+      <mesh position={[0, 0, 0.015]} material={antiqueBronzeMat}>
+        <boxGeometry args={[canvasW + 0.012, canvasH + 0.012, 0.004]} />
+      </mesh>
+      {placement.videoSrc ? (
+        <VideoCanvas
+          src={placement.videoSrc}
+          canvasW={canvasW}
+          canvasH={canvasH}
+          videoRotation={placement.videoRotation}
+        />
+      ) : (
+        <mesh position={[0, 0, 0.018]} material={emptyCanvasMat} receiveShadow>
+          <boxGeometry args={[canvasW, canvasH, 0.005]} />
+        </mesh>
+      )}
+
+      {/* Small brass museum nameplate below the bottom crest */}
+      <mesh
+        position={[0, -height / 2 - 0.16, 0.008]}
+        material={goldMat}
+      >
+        <boxGeometry args={[0.24, 0.052, 0.01]} />
       </mesh>
     </group>
   );
@@ -187,76 +560,82 @@ export function VintageFrames({ placements }: VintageFramesProps) {
   const { gl } = useThree();
   const maxAniso = Math.min(gl.capabilities.getMaxAnisotropy(), 8);
 
-  const walnutTextures = useMemo(
-    () => createDarkWalnutTextures(1, 1, maxAniso),
-    [maxAniso],
-  );
+  const kit = useMemo(() => createBaroqueAssetKit(maxAniso), [maxAniso]);
 
   const materials = useMemo(() => {
-    const walnutMat = new THREE.MeshStandardMaterial({
-      map: walnutTextures.map,
-      normalMap: walnutTextures.normalMap,
-      roughnessMap: walnutTextures.roughnessMap,
-      color: '#634330',
+    const goldMat = new THREE.MeshStandardMaterial({
+      map: kit.goldMap,
+      normalMap: kit.goldNormalMap,
+      roughnessMap: kit.goldRoughnessMap,
+      color: '#D5A74B',
+      metalness: 0.86,
+      roughness: 0.32,
+      envMapIntensity: 1.2,
+    });
+
+    const brightGoldMat = new THREE.MeshStandardMaterial({
+      map: kit.goldMap,
+      roughnessMap: kit.goldRoughnessMap,
+      color: '#ECC368',
+      metalness: 0.92,
+      roughness: 0.22,
+      envMapIntensity: 1.35,
+    });
+
+    const antiqueBronzeMat = new THREE.MeshStandardMaterial({
+      color: '#6C4A1B',
+      metalness: 0.72,
       roughness: 0.48,
-      metalness: 0.06,
-    });
-
-    const innerStepMat = new THREE.MeshStandardMaterial({
-      color: '#3A2519',
-      roughness: 0.56,
-      metalness: 0.04,
-    });
-
-    const brassMat = new THREE.MeshStandardMaterial({
-      color: PALETTE.brass,
-      metalness: 0.88,
-      roughness: 0.28,
+      envMapIntensity: 0.9,
     });
 
     const matBoardMat = new THREE.MeshStandardMaterial({
-      color: '#F2EDE4',
+      color: '#F3EFE7',
       roughness: 0.94,
       metalness: 0,
     });
 
     const emptyCanvasMat = new THREE.MeshStandardMaterial({
-      color: '#E5DFD3',
+      color: '#E7E1D5',
       roughness: 0.96,
       metalness: 0,
     });
 
     return {
-      walnutMat,
-      innerStepMat,
-      brassMat,
+      goldMat,
+      brightGoldMat,
+      antiqueBronzeMat,
       matBoardMat,
       emptyCanvasMat,
     };
-  }, [walnutTextures]);
+  }, [kit]);
 
   useEffect(() => {
     return () => {
-      disposePBRTextureSet(walnutTextures);
-      materials.walnutMat.dispose();
-      materials.innerStepMat.dispose();
-      materials.brassMat.dispose();
+      disposeBaroqueAssetKit(kit);
+      materials.goldMat.dispose();
+      materials.brightGoldMat.dispose();
+      materials.antiqueBronzeMat.dispose();
       materials.matBoardMat.dispose();
       materials.emptyCanvasMat.dispose();
     };
-  }, [walnutTextures, materials]);
+  }, [kit, materials]);
+
+  // Keep PALETTE imported reference clean if needed for future highlight tint
+  void PALETTE;
 
   return (
     <group name="vintage-museum-frames">
       {placements.map((placement) => (
-        <SingleVintageFrame
+        <SingleBaroqueFrame
           key={placement.id}
           placement={placement}
-          walnutMaterial={materials.walnutMat}
-          innerStepMaterial={materials.innerStepMat}
-          brassMaterial={materials.brassMat}
-          matBoardMaterial={materials.matBoardMat}
-          emptyCanvasMaterial={materials.emptyCanvasMat}
+          kit={kit}
+          goldMat={materials.goldMat}
+          brightGoldMat={materials.brightGoldMat}
+          antiqueBronzeMat={materials.antiqueBronzeMat}
+          matBoardMat={materials.matBoardMat}
+          emptyCanvasMat={materials.emptyCanvasMat}
         />
       ))}
     </group>
