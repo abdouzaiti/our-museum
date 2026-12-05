@@ -13,6 +13,7 @@ import {
 interface SingleBaroqueFrameProps {
   placement: FramePlacement;
   kit: BaroqueAssetKit;
+  maxAniso: number;
   goldMat: THREE.MeshStandardMaterial;
   brightGoldMat: THREE.MeshStandardMaterial;
   antiqueBronzeMat: THREE.MeshStandardMaterial;
@@ -161,16 +162,137 @@ function CenterCrestMedallion({
   );
 }
 
+const imageElementCache = new Map<string, Promise<HTMLImageElement>>();
+
+function loadCachedImage(src: string): Promise<HTMLImageElement> {
+  const existing = imageElementCache.get(src);
+  if (existing) return existing;
+
+  const promise = new Promise<HTMLImageElement>((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (typeof img.decode === 'function') {
+        img.decode().catch(() => undefined).finally(() => resolve(img));
+      } else {
+        resolve(img);
+      }
+    };
+    img.onerror = (err) => {
+      imageElementCache.delete(src);
+      reject(err);
+    };
+    img.src = src;
+  });
+
+  imageElementCache.set(src, promise);
+  return promise;
+}
+
+function ImageCanvas({
+  src,
+  canvasW,
+  canvasH,
+  maxAniso,
+  fallbackMat,
+}: {
+  src: string;
+  canvasW: number;
+  canvasH: number;
+  maxAniso: number;
+  fallbackMat: THREE.MeshStandardMaterial;
+}) {
+  const [texture, setTexture] = useState<THREE.Texture | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    let createdTex: THREE.Texture | null = null;
+
+    loadCachedImage(src)
+      .then((img) => {
+        if (!active) return;
+        const tex = new THREE.Texture(img);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.anisotropy = maxAniso;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = true;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+
+        const imgAspect =
+          img.naturalWidth > 0 && img.naturalHeight > 0
+            ? img.naturalWidth / img.naturalHeight
+            : canvasW / canvasH;
+        const frameAspect = canvasW / canvasH;
+
+        if (imgAspect > frameAspect) {
+          const keep = frameAspect / imgAspect;
+          tex.repeat.set(keep, 1);
+          tex.offset.set((1 - keep) / 2, 0);
+        } else {
+          const keep = imgAspect / frameAspect;
+          tex.repeat.set(1, keep);
+          tex.offset.set(0, (1 - keep) * 0.52);
+        }
+
+        tex.needsUpdate = true;
+        createdTex = tex;
+        setTexture(tex);
+      })
+      .catch(() => {
+        if (active) setTexture(null);
+      });
+
+    return () => {
+      active = false;
+      if (createdTex) {
+        createdTex.dispose();
+      }
+    };
+  }, [src, canvasW, canvasH, maxAniso]);
+
+  if (!texture) {
+    return (
+      <mesh
+        key="photo-fallback"
+        position={[0, 0, 0.018]}
+        material={fallbackMat}
+        receiveShadow
+      >
+        <boxGeometry args={[canvasW, canvasH, 0.005]} />
+      </mesh>
+    );
+  }
+
+  return (
+    <mesh key={`photo-plane-${src}`} position={[0, 0, 0.022]} receiveShadow>
+      <planeGeometry args={[canvasW, canvasH]} />
+      <meshStandardMaterial
+        map={texture}
+        emissiveMap={texture}
+        emissive="#ffffff"
+        emissiveIntensity={0.44}
+        roughness={0.55}
+        metalness={0.02}
+        envMapIntensity={0.35}
+      />
+    </mesh>
+  );
+}
+
 function VideoCanvas({
   src,
   canvasW,
   canvasH,
   videoRotation = 0,
+  forceMuted = false,
 }: {
   src: string;
   canvasW: number;
   canvasH: number;
   videoRotation?: number;
+  forceMuted?: boolean;
 }) {
   const isMuted = useGameStore((s) => s.isMuted);
   const audioUnlocked = useGameStore((s) => s.audioUnlocked);
@@ -181,7 +303,10 @@ function VideoCanvas({
     const video = document.createElement('video');
     video.src = src;
     video.loop = true;
+    video.autoplay = true;
     video.playsInline = true;
+    video.setAttribute('playsinline', 'true');
+    video.setAttribute('webkit-playsinline', 'true');
     video.preload = 'auto';
     video.muted = true; // Start muted for guaranteed browser autoplay
 
@@ -223,6 +348,10 @@ function VideoCanvas({
     };
 
     video.addEventListener('loadedmetadata', handleMetadata);
+    video.addEventListener('loadeddata', handleMetadata);
+    if (video.readyState >= 1) {
+      handleMetadata();
+    }
     void video.play().catch(() => undefined);
 
     setVideoEl(video);
@@ -230,6 +359,7 @@ function VideoCanvas({
 
     return () => {
       video.removeEventListener('loadedmetadata', handleMetadata);
+      video.removeEventListener('loadeddata', handleMetadata);
       video.pause();
       video.removeAttribute('src');
       video.load();
@@ -239,14 +369,14 @@ function VideoCanvas({
 
   useEffect(() => {
     if (!videoEl) return;
-    videoEl.muted = isMuted || !audioUnlocked;
+    videoEl.muted = forceMuted || isMuted || !audioUnlocked;
     if (videoEl.paused) {
       void videoEl.play().catch(() => {
         videoEl.muted = true;
         void videoEl.play().catch(() => undefined);
       });
     }
-  }, [videoEl, isMuted, audioUnlocked]);
+  }, [videoEl, forceMuted, isMuted, audioUnlocked]);
 
   if (!videoTex) return null;
 
@@ -272,6 +402,7 @@ function VideoCanvas({
 function SingleBaroqueFrame({
   placement,
   kit,
+  maxAniso,
   goldMat,
   brightGoldMat,
   antiqueBronzeMat,
@@ -534,6 +665,15 @@ function SingleBaroqueFrame({
           canvasW={canvasW}
           canvasH={canvasH}
           videoRotation={placement.videoRotation}
+          forceMuted={placement.videoMuted}
+        />
+      ) : placement.imageSrc ? (
+        <ImageCanvas
+          src={placement.imageSrc}
+          canvasW={canvasW}
+          canvasH={canvasH}
+          maxAniso={maxAniso}
+          fallbackMat={emptyCanvasMat}
         />
       ) : (
         <mesh position={[0, 0, 0.018]} material={emptyCanvasMat} receiveShadow>
@@ -631,6 +771,7 @@ export function VintageFrames({ placements }: VintageFramesProps) {
           key={placement.id}
           placement={placement}
           kit={kit}
+          maxAniso={maxAniso}
           goldMat={materials.goldMat}
           brightGoldMat={materials.brightGoldMat}
           antiqueBronzeMat={materials.antiqueBronzeMat}
