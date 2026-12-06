@@ -785,7 +785,7 @@ function BoyfriendGLBModel({
         <Html position={[0, 2.05, 0]} center distanceFactor={9}>
           <div className="bg-[#1A1411]/95 border border-[#C9A45C]/75 px-4 py-2 shadow-2xl text-center whitespace-nowrap pointer-events-none animate-fade-in rounded-md">
             <p className="text-[9px] tracking-[0.2em] uppercase text-[#C9A45C] mb-0.5">
-              Him
+              Abdou
             </p>
             <p className="font-serif text-sm font-medium tracking-wide text-[#FFE2B5]">
               "{displayMsg}"
