@@ -121,13 +121,14 @@ export function CharacterController() {
         _moveDir.normalize();
       }
 
-      const speed = playerInputState.run ? 4.8 : 2.8;
-      isRunningRef.current = playerInputState.run;
+      // Strictly slow, graceful museum walk speed (cannot walk quickly or run)
+      const walkSpeed = 1.35;
+      isRunningRef.current = false;
       body.setLinvel(
         {
-          x: _moveDir.x * speed,
+          x: _moveDir.x * walkSpeed,
           y: currentVel.y,
-          z: _moveDir.z * speed,
+          z: _moveDir.z * walkSpeed,
         },
         true,
       );

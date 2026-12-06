@@ -558,17 +558,18 @@ function GirlfriendGLBModel({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const speed = speedRef.current;
-    const isMoving = speed > 0.12;
-    const isRunning = isRunningRef.current && isMoving;
+    const isMoving = speed > 0.08;
+    const isRunning = false; // She only walks slowly
 
-    const speedRatio = THREE.MathUtils.clamp(speed / 2.8, 0, 1.5);
+    const normSpeed = 1.35;
+    const speedRatio = THREE.MathUtils.clamp(speed / normSpeed, 0, 1.0);
     if (isMoving) {
-      const baseFreq = isRunning ? 9.8 : 7.4;
-      gaitPhaseRef.current += dt * baseFreq * Math.max(0.45, Math.min(speedRatio, 1.35));
+      const baseFreq = 5.0; // Calm, graceful slow walking cadence
+      gaitPhaseRef.current += dt * baseFreq * Math.max(0.4, speedRatio);
     }
 
     const phase = gaitPhaseRef.current;
-    const moveBlend = THREE.MathUtils.clamp(speed / 2.8, 0, 1.25);
+    const moveBlend = THREE.MathUtils.clamp(speed / normSpeed, 0, 1.0);
     const t = state.clock.elapsedTime;
 
     if (rig.proceduralRig) {

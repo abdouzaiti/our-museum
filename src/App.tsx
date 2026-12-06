@@ -115,7 +115,7 @@ export default function App() {
               {hudExpanded && (
                 <div className="flex items-center gap-4 px-5 py-2 bg-[#1A1411]/92 border border-[#493326]/80 text-xs text-[#D8CFC5] shadow-xl">
                   <span className="whitespace-nowrap">
-                    WASD Walk · Shift Run · Drag Look · E Interact
+                    WASD Walk · Drag Look · E Interact
                   </span>
                   <span className="text-[#493326]" aria-hidden="true">
                     |

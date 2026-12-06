@@ -48,9 +48,8 @@ export function MobileControls() {
 
     playerInputState.joystickX = normX;
     playerInputState.joystickY = normY;
-    const runningNow = mag > 0.78;
-    playerInputState.run = runningNow;
-    setIsRunning(runningNow);
+    playerInputState.run = false;
+    setIsRunning(false);
     setKnobOffset({ x: dx, y: dy });
   };
 
@@ -130,7 +129,7 @@ export function MobileControls() {
           </div>
         </div>
         <span className="text-[11px] tracking-wider uppercase text-[#D8CFC5]/90">
-          {isRunning ? 'Running' : 'Walk'}
+          Walk
         </span>
       </div>
 
