@@ -212,11 +212,11 @@ export function VintageDoubleDoor() {
       );
     }
 
-    // Both door leaves swing outward into the museum (-Z)
+    // Both door leaves swing inward into the museum (-Z)
     tl.to(
       leftPivotRef.current.rotation,
       {
-        y: -Math.PI * 0.52,
+        y: Math.PI * 0.52,
         duration: 1.45,
         ease: 'power2.inOut',
       },
@@ -225,7 +225,7 @@ export function VintageDoubleDoor() {
     tl.to(
       rightPivotRef.current.rotation,
       {
-        y: Math.PI * 0.52,
+        y: -Math.PI * 0.52,
         duration: 1.45,
         ease: 'power2.inOut',
       },

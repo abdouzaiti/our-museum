@@ -536,7 +536,7 @@ function GirlfriendGLBModel({
   speedRef,
   isRunningRef,
   modelUrl = '/models/her.glb',
-  targetHeight = 1.66,
+  targetHeight = 1.6,
 }: GirlfriendCharacterProps) {
   const gltf = useGLTF(modelUrl);
   const animRootRef = useRef<THREE.Group>(null);
