@@ -17,62 +17,119 @@ const _rayDir = new THREE.Vector3();
 const _raycaster = new THREE.Raycaster();
 
 export function ThirdPersonCamera() {
-  const { camera, gl, scene } = useThree();
-  const dragPointerIdRef = useRef<number | null>(null);
-  const lastPointerRef = useRef({ x: 0, y: 0 });
+  const { camera, gl, scene, size } = useThree();
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const lastSinglePointerRef = useRef({ x: 0, y: 0 });
+  const lastPinchDistRef = useRef<number | null>(null);
+  const userZoomDistRef = useRef<number | null>(null);
   const currentCamPosRef = useRef(new THREE.Vector3(0, 2.2, 9.2));
+
+  // Detect mobile phone screen (narrow width or portrait aspect ratio)
+  const isMobile = size.width < 768 || size.width < size.height;
+  const defaultOrbitDist = isMobile ? 4.35 : 3.4;
+
+  useEffect(() => {
+    // Dynamic FOV widening on phone screens to prevent feeling overly zoomed-in on portrait ratios
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const targetFov = isMobile ? 62 : 55;
+      if (camera.fov !== targetFov) {
+        camera.fov = targetFov;
+        camera.updateProjectionMatrix();
+      }
+    }
+  }, [camera, isMobile]);
 
   useEffect(() => {
     const dom = gl.domElement;
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
-      if (dragPointerIdRef.current !== null) return;
-      dragPointerIdRef.current = e.pointerId;
-      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pointersRef.current.size === 1) {
+        lastSinglePointerRef.current = { x: e.clientX, y: e.clientY };
+      } else if (pointersRef.current.size === 2) {
+        const pts = Array.from(pointersRef.current.values());
+        lastPinchDistRef.current = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (dragPointerIdRef.current !== e.pointerId) return;
+      if (!pointersRef.current.has(e.pointerId)) return;
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
       const state = useGameStore.getState().experienceState;
       if (!canPlayerMoveInState(state)) return;
 
-      const touchBoost = e.pointerType === 'touch' ? 1.25 : 1.0;
-      const sens = useGameStore.getState().cameraSensitivity * 0.0045 * touchBoost;
-      const dx = e.clientX - lastPointerRef.current.x;
-      const dy = e.clientY - lastPointerRef.current.y;
-      lastPointerRef.current = { x: e.clientX, y: e.clientY };
+      if (pointersRef.current.size === 2) {
+        // Two-finger pinch to zoom in/out on mobile screen
+        const pts = Array.from(pointersRef.current.values());
+        const currentPinch = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        if (lastPinchDistRef.current !== null) {
+          const delta = currentPinch - lastPinchDistRef.current;
+          const currentZoom = userZoomDistRef.current ?? defaultOrbitDist;
+          userZoomDistRef.current = THREE.MathUtils.clamp(
+            currentZoom - delta * 0.012,
+            2.4,
+            6.0,
+          );
+        }
+        lastPinchDistRef.current = currentPinch;
+      } else if (pointersRef.current.size === 1) {
+        // Single pointer drag orbit (pan look)
+        const touchBoost = e.pointerType === 'touch' ? 1.25 : 1.0;
+        const sens = useGameStore.getState().cameraSensitivity * 0.0045 * touchBoost;
+        const dx = e.clientX - lastSinglePointerRef.current.x;
+        const dy = e.clientY - lastSinglePointerRef.current.y;
+        lastSinglePointerRef.current = { x: e.clientX, y: e.clientY };
 
-      cameraOrbitState.yaw -= dx * sens;
-      cameraOrbitState.pitch = THREE.MathUtils.clamp(
-        cameraOrbitState.pitch + dy * sens * 0.75,
-        -0.18,
-        0.72,
-      );
+        cameraOrbitState.yaw -= dx * sens;
+        cameraOrbitState.pitch = THREE.MathUtils.clamp(
+          cameraOrbitState.pitch + dy * sens * 0.75,
+          -0.18,
+          0.72,
+        );
+      }
     };
 
     const onPointerUp = (e: PointerEvent) => {
-      if (dragPointerIdRef.current === e.pointerId) {
-        dragPointerIdRef.current = null;
+      pointersRef.current.delete(e.pointerId);
+      if (pointersRef.current.size < 2) {
+        lastPinchDistRef.current = null;
       }
+      if (pointersRef.current.size === 1) {
+        const remaining = Array.from(pointersRef.current.values())[0];
+        lastSinglePointerRef.current = { x: remaining.x, y: remaining.y };
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      const currentZoom = userZoomDistRef.current ?? defaultOrbitDist;
+      userZoomDistRef.current = THREE.MathUtils.clamp(
+        currentZoom + e.deltaY * 0.003,
+        2.2,
+        6.0,
+      );
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
+    dom.addEventListener('wheel', onWheel, { passive: true });
 
     return () => {
       dom.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);
+      dom.removeEventListener('wheel', onWheel);
     };
-  }, [gl]);
+  }, [gl, defaultOrbitDist]);
 
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const orbitDist = 3.1;
+    const orbitDist = userZoomDistRef.current ?? defaultOrbitDist;
 
     // Smoothly consume pending gyroscope rotation deltas
     if (
@@ -96,7 +153,7 @@ export function ThirdPersonCamera() {
 
     _targetFocus.set(
       playerWorldPos.x,
-      playerWorldPos.y + 1.38,
+      playerWorldPos.y + (isMobile ? 1.25 : 1.38),
       playerWorldPos.z,
     );
 
