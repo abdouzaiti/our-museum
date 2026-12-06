@@ -7,7 +7,7 @@ export function MuseumScene() {
   return (
     <group name="museum-scene">
       {/* Waiting right behind the entrance double door for her to walk in */}
-      <BoyfriendCharacter position={[0, 0, -2.35]} rotationY={0} />
+      <BoyfriendCharacter position={[0, 0, 0]} rotationY={0} />
 
       {/* Empty vintage design cadres mounted on all 4 perimeter walls & 4 central partition faces */}
       <VintageFrames placements={MUSEUM_FRAME_LAYOUT} />

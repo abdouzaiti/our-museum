@@ -2,7 +2,6 @@ import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useSta
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html, useGLTF } from '@react-three/drei';
-import { CapsuleCollider, RigidBody } from '@react-three/rapier';
 import { PALETTE } from '../app/GameState';
 import { playerWorldPos } from '../camera/ThirdPersonCamera';
 import { useGameStore } from '../stores/gameStore';
@@ -408,31 +407,127 @@ function prepareBoyfriendRig(
   };
 }
 
-const WAYPOINTS = [
-  { pos: [-4.1, 0, -1.5], faceRot: 0, msg: "Welcome my kryptonite" },
-  { pos: [-5.5, 0, -4.2], faceRot: -Math.PI / 2, msg: "Here our first date" },
-  { pos: [-5.5, 0, -10.0], faceRot: -Math.PI / 2, msg: "Look how we are so sweet baby" },
-  { pos: [-4.2, 0, -18.0], faceRot: 0, msg: "Every moment with you is magic" },
-  { pos: [0, 0, -18.0], faceRot: 0, msg: "Our memories live forever here" },
-  { pos: [4.2, 0, -18.0], faceRot: 0, msg: "Such a gorgeous smile you have" },
-  { pos: [5.5, 0, -10.0], faceRot: Math.PI / 2, msg: "My favorite person in the universe" },
-  { pos: [5.5, 0, -4.2], faceRot: Math.PI / 2, msg: "Forever by your side my love" },
-  { pos: [4.1, 0, -1.5], faceRot: Math.PI, msg: "You make my world complete" },
+interface CadreWaypoint {
+  pos: [number, number, number];
+  faceRot: number;
+  msg: string;
+}
+
+// 12 real cadres in the museum, placed with safe clearance from all walls (>1.8m)
+// faceRot ensures he turns and stands facing directly at the cadre artwork
+const CADRE_WAYPOINTS: CadreWaypoint[] = [
+  // 1. South-Left Cadre (Z = -0.175, X = -4.1)
+  {
+    pos: [-4.1, 0, -2.0],
+    faceRot: 0, // Faces South (+Z) looking at South-Left frame
+    msg: 'Welcome my kryptonite',
+  },
+  // 2. West-1 Cadre (X = -7.0, Z = -4.2)
+  {
+    pos: [-5.2, 0, -4.2],
+    faceRot: -Math.PI / 2, // Faces West (-X) looking at West-1 frame
+    msg: 'Here our first date',
+  },
+  // 3. West-2 Cadre (X = -7.0, Z = -10.0)
+  {
+    pos: [-5.2, 0, -10.0],
+    faceRot: -Math.PI / 2, // Faces West (-X) looking at West-2 frame
+    msg: 'Look how we are so sweet baby',
+  },
+  // 4. West-3 Cadre (X = -7.0, Z = -15.8)
+  {
+    pos: [-5.2, 0, -15.8],
+    faceRot: -Math.PI / 2, // Faces West (-X) looking at West-3 frame
+    msg: 'Every moment with you is magic',
+  },
+  // 5. North-1 Cadre (Z = -20.0, X = -4.2)
+  {
+    pos: [-4.2, 0, -18.0],
+    faceRot: Math.PI, // Faces North (-Z) looking at North-1 frame
+    msg: 'I fell in love with your smile',
+  },
+  // 6. North-2 Video Cadre (Z = -20.0, X = 0.0)
+  {
+    pos: [0, 0, -18.0],
+    faceRot: Math.PI, // Faces North (-Z) looking at North-2 video
+    msg: 'Our memories live forever here',
+  },
+  // 7. North-3 Cadre (Z = -20.0, X = 4.2)
+  {
+    pos: [4.2, 0, -18.0],
+    faceRot: Math.PI, // Faces North (-Z) looking at North-3 frame
+    msg: 'Such a gorgeous soul you are',
+  },
+  // 8. East-3 Cadre (X = 7.0, Z = -15.8)
+  {
+    pos: [5.2, 0, -15.8],
+    faceRot: Math.PI / 2, // Faces East (+X) looking at East-3 frame
+    msg: 'My favorite person in the universe',
+  },
+  // 9. East-2 Cadre (X = 7.0, Z = -10.0)
+  {
+    pos: [5.2, 0, -10.0],
+    faceRot: Math.PI / 2, // Faces East (+X) looking at East-2 frame
+    msg: 'You are the sweetest part of my life',
+  },
+  // 10. East-1 Cadre (X = 7.0, Z = -4.2)
+  {
+    pos: [5.2, 0, -4.2],
+    faceRot: Math.PI / 2, // Faces East (+X) looking at East-1 frame
+    msg: 'Forever by your side my love',
+  },
+  // 11. South-Right Cadre (Z = -0.175, X = 4.1)
+  {
+    pos: [4.1, 0, -2.0],
+    faceRot: 0, // Faces South (+Z) looking at South-Right frame
+    msg: 'You make my world complete',
+  },
+  // 12. Central Wall Video Screen (Z = -9.0, X = 0.0)
+  {
+    pos: [0, 0, -6.5],
+    faceRot: Math.PI, // Faces North (-Z) looking at central couple video
+    msg: 'Look at us... so in love',
+  },
 ];
 
+// Physical collision bounds clamp: geometrically prevents penetration into any wall
+function clampToWalkableArea(pos: THREE.Vector3) {
+  // Outer perimeter limits: museum is X: [-7, 7], Z: [-20, 0]
+  // Generous margin ensures 3D character never touches outer walls
+  pos.x = THREE.MathUtils.clamp(pos.x, -5.3, 5.3);
+  pos.z = THREE.MathUtils.clamp(pos.z, -18.2, -1.8);
+
+  // Central partition obstacle: X: [-3.5, 3.5], Z: [-11, -9]
+  // Clearance box with 0.5m buffer: X: [-4.0, 4.0], Z: [-11.5, -8.5]
+  if (pos.x > -4.0 && pos.x < 4.0 && pos.z > -11.5 && pos.z < -8.5) {
+    const leftDist = Math.abs(pos.x - -4.0);
+    const rightDist = Math.abs(pos.x - 4.0);
+    const topDist = Math.abs(pos.z - -11.5);
+    const bottomDist = Math.abs(pos.z - -8.5);
+    const minD = Math.min(leftDist, rightDist, topDist, bottomDist);
+    if (minD === leftDist) pos.x = -4.0;
+    else if (minD === rightDist) pos.x = 4.0;
+    else if (minD === topDist) pos.z = -11.5;
+    else pos.z = -8.5;
+  }
+}
+
+interface BoyfriendGLBModelProps {
+  modelUrl?: string;
+  targetHeight?: number;
+}
+
 function BoyfriendGLBModel({
-  position,
-  rotationY,
   modelUrl = '/models/him.glb',
   targetHeight = 1.9,
-}: Required<Pick<BoyfriendCharacterProps, 'position' | 'rotationY'>> &
-  Omit<BoyfriendCharacterProps, 'position' | 'rotationY'>) {
+}: BoyfriendGLBModelProps) {
   const gltf = useGLTF(modelUrl);
   const animRootRef = useRef<THREE.Group>(null);
   const wpIndexRef = useRef(0);
-  const standTimerRef = useRef(3.0); // start with 3s stand at first cadre
+  const standTimerRef = useRef(3.0); // 3 seconds viewing each cadre
   const gaitPhaseRef = useRef(0);
-  const [displayMsg, setDisplayMsg] = useState(WAYPOINTS[0].msg);
+  const initializedPosRef = useRef(false);
+  const [displayMsg, setDisplayMsg] = useState(CADRE_WAYPOINTS[0].msg);
   const [showBubble, setShowBubble] = useState(false);
 
   const rig = useMemo(
@@ -451,6 +546,11 @@ function BoyfriendGLBModel({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
+
+    if (!initializedPosRef.current && animRootRef.current) {
+      animRootRef.current.position.set(0, 0, -2.35);
+      initializedPosRef.current = true;
+    }
 
     if (rig.hips && rig.spine && rig.head) {
       const breath = Math.sin(t * 1.75);
@@ -471,8 +571,8 @@ function BoyfriendGLBModel({
 
       if (isExploring) {
         setShowBubble(true);
-        const targetWp = WAYPOINTS[wpIndexRef.current];
-        const curPos = animRootRef.current ? animRootRef.current.position : new THREE.Vector3();
+        const targetWp = CADRE_WAYPOINTS[wpIndexRef.current];
+        const curPos = animRootRef.current ? animRootRef.current.position : new THREE.Vector3(0, 0, -2.35);
         const targetX = targetWp.pos[0];
         const targetZ = targetWp.pos[2];
 
@@ -481,16 +581,16 @@ function BoyfriendGLBModel({
         const dist = Math.hypot(dx, dz);
 
         if (standTimerRef.current > 0) {
-          // Standing at cadre for 3 seconds
+          // Standing at cadre for 3 seconds: turns to face the cadre exactly
           standTimerRef.current -= dt;
           if (animRootRef.current) {
-            animRootRef.current.rotation.y = THREE.MathUtils.damp(
-              animRootRef.current.rotation.y,
-              targetWp.faceRot,
-              3,
-              dt,
-            );
+            animRootRef.current.position.y = 0; // Firmly on the floor
+            let diff = targetWp.faceRot - animRootRef.current.rotation.y;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            animRootRef.current.rotation.y += diff * Math.min(1, dt * 4.5);
           }
+
           const idleBreath = Math.sin(t * 1.5);
           rig.hips.position.y = THREE.MathUtils.damp(
             rig.hips.position.y,
@@ -501,33 +601,37 @@ function BoyfriendGLBModel({
           rig.hips.position.x = THREE.MathUtils.damp(rig.hips.position.x, rig.hipsRestPos.x, 8, dt);
           rig.hips.rotation.y = THREE.MathUtils.damp(rig.hips.rotation.y, 0, 8, dt);
           rig.hips.rotation.z = THREE.MathUtils.damp(rig.hips.rotation.z, 0, 8, dt);
-          rig.spine.rotation.x = -0.08;
-          rig.head.rotation.y = Math.sin(t * 0.6) * 0.08;
+          rig.spine.rotation.x = -0.05;
+          rig.head.rotation.x = -0.12; // Looking slightly upward at the framed artwork
+          rig.head.rotation.y = Math.sin(t * 0.5) * 0.06;
 
           if (displayMsg !== targetWp.msg) {
             setDisplayMsg(targetWp.msg);
           }
           if (standTimerRef.current <= 0) {
-            wpIndexRef.current = (wpIndexRef.current + 1) % WAYPOINTS.length;
+            wpIndexRef.current = (wpIndexRef.current + 1) % CADRE_WAYPOINTS.length;
           }
-        } else if (dist > 0.12) {
+        } else if (dist > 0.15) {
           // Walking very slowly and straight (facing forward in movement direction)
-          const moveSpeed = 0.45; // very slow human walk
+          const moveSpeed = 0.42; // Slow, romantic human walk
           const step = moveSpeed * dt;
           if (animRootRef.current) {
             animRootRef.current.position.x += (dx / dist) * Math.min(dist, step);
             animRootRef.current.position.z += (dz / dist) * Math.min(dist, step);
-            animRootRef.current.position.y = 0;
+            animRootRef.current.position.y = 0; // Firmly on the floor
+
+            // Clamping ensures he never penetrates walls
+            clampToWalkableArea(animRootRef.current.position);
 
             const moveAngle = Math.atan2(dx, dz);
             let diff = moveAngle - animRootRef.current.rotation.y;
             while (diff > Math.PI) diff -= Math.PI * 2;
             while (diff < -Math.PI) diff += Math.PI * 2;
-            animRootRef.current.rotation.y += diff * Math.min(1, dt * 4);
+            animRootRef.current.rotation.y += diff * Math.min(1, dt * 4.5);
           }
 
           // Step cadence for real human feet stepping one by one
-          gaitPhaseRef.current += dt * 3.6;
+          gaitPhaseRef.current += dt * 3.4;
           const phase = gaitPhaseRef.current;
           const leftPhase = phase;
           const rightPhase = phase + Math.PI;
@@ -575,24 +679,26 @@ function BoyfriendGLBModel({
 
           rig.spine.rotation.x = THREE.MathUtils.damp(rig.spine.rotation.x, 0.04, 10, dt);
           rig.spine.rotation.y = THREE.MathUtils.damp(rig.spine.rotation.y, -hipYawTarget * 1.1, 10, dt);
+          rig.head.rotation.x = THREE.MathUtils.damp(rig.head.rotation.x, 0.04, 8, dt);
           rig.head.rotation.y = THREE.MathUtils.damp(rig.head.rotation.y, Math.sin(t * 0.7) * 0.1, 8, dt);
         } else {
-          // Reached waypoint: start 3 second stand pause
+          // Reached waypoint: begin 3 second stand pause
           standTimerRef.current = 3.0;
           setDisplayMsg(targetWp.msg);
         }
       } else {
         setShowBubble(false);
         const targetPosX = isDoorActive ? 0.45 : 0;
-        const targetPosZ = isDoorActive ? -0.32 : 0;
+        const targetPosZ = isDoorActive ? -2.1 : -2.35;
         const targetSpineX = isDoorActive ? 0 : -0.18;
         const targetHipsZ = isDoorActive ? 0 : 0.15;
         const targetHeadYaw = isDoorActive ? 0 : -0.2;
 
         if (animRootRef.current) {
           animRootRef.current.position.x = THREE.MathUtils.damp(animRootRef.current.position.x, targetPosX, 3.5, dt);
-          animRootRef.current.position.y = THREE.MathUtils.damp(animRootRef.current.position.y, 0, 3.5, dt);
+          animRootRef.current.position.y = 0; // Firmly on the floor
           animRootRef.current.position.z = THREE.MathUtils.damp(animRootRef.current.position.z, targetPosZ, 3.5, dt);
+          clampToWalkableArea(animRootRef.current.position);
           animRootRef.current.rotation.y = THREE.MathUtils.damp(animRootRef.current.rotation.y, 0, 3, dt);
         }
 
@@ -668,7 +774,7 @@ function BoyfriendGLBModel({
         rig.rightForearm.rotation.x = THREE.MathUtils.damp(rig.rightForearm.rotation.x, rightForearmTarget, 12, dt);
       }
     } else if (animRootRef.current) {
-      animRootRef.current.position.y = Math.sin(t * 1.75) * 0.004;
+      animRootRef.current.position.y = 0;
     }
   });
 
@@ -676,7 +782,7 @@ function BoyfriendGLBModel({
     <group ref={animRootRef}>
       <primitive object={rig.root} />
       {showBubble && (
-        <Html position={[0, 2.1, 0]} center distanceFactor={9}>
+        <Html position={[0, 2.05, 0]} center distanceFactor={9}>
           <div className="bg-[#1A1411]/95 border border-[#C9A45C]/75 px-4 py-2 shadow-2xl text-center whitespace-nowrap pointer-events-none animate-fade-in rounded-md">
             <p className="text-[9px] tracking-[0.2em] uppercase text-[#C9A45C] mb-0.5">
               Him
@@ -733,30 +839,20 @@ class BoyfriendModelErrorBoundary extends Component<
 }
 
 export function BoyfriendCharacter({
-  position = [0, 0, -2.35],
-  rotationY = 0,
   modelUrl = '/models/him.glb',
   targetHeight = 1.9,
 }: BoyfriendCharacterProps) {
   return (
-    <RigidBody
-      type="fixed"
-      colliders={false}
-      position={position}
-      rotation={[0, rotationY, 0]}
-    >
-      <CapsuleCollider args={[0.65, 0.18]} position={[0, 0.95, 0]} />
+    <group name="boyfriend-character">
       <BoyfriendModelErrorBoundary fallback={<BoyfriendFallbackSilhouette />}>
         <Suspense fallback={<BoyfriendFallbackSilhouette />}>
           <BoyfriendGLBModel
-            position={position}
-            rotationY={rotationY}
             modelUrl={modelUrl}
             targetHeight={targetHeight}
           />
         </Suspense>
       </BoyfriendModelErrorBoundary>
-    </RigidBody>
+    </group>
   );
 }
 
